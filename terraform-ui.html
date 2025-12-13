@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strands AI Terraform Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+        }
+        .container {
+            max-width: 100%;
+            padding: 1rem;
+        }
+        pre {
+            background-color: #1e293b; /* Slate-800 */
+            color: #f8fafc; /* White */
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .code-title {
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.5rem;
+        }
+        .btn {
+            transition: all 0.2s;
+            cursor: pointer;
+            font-weight: 600;
+            border-radius: 0.5rem;
+            padding: 0.75rem 1.5rem;
+        }
+        .btn-primary {
+            background-color: #3b82f6;
+            color: white;
+        }
+        .btn-primary:hover:not(:disabled) {
+            background-color: #2563eb;
+        }
+        .btn-secondary {
+            background-color: #4ade80;
+            color: #166534;
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background-color: #22c55e;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Tailwind Config for Inter Font -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <div class="container mx-auto p-4 md:p-8">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Strands AI Terraform Agent</h1>
+        <p class="text-center text-sm text-red-600 font-medium mb-8 p-3 bg-red-100 rounded-lg">
+            ⚠️ **Security Notice:** The "Dry Run" and "Execute" steps are simulated using Google's generative models. This application does **not** connect to or modify real AWS infrastructure.
+        </p>
+
+        <!-- Step 1: Instruction Input -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">1. Provide Instructions</h2>
+            <textarea id="instructionInput"
+                class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition-colors h-32 text-sm"
+                placeholder="e.g., Create an AWS S3 bucket named 'my-strands-agent-bucket-2025' in us-east-1 with public access blocked."
+            >Create an AWS VPC with CIDR 10.0.0.0/16, one public subnet 10.0.1.0/24, and an Internet Gateway, all in the us-west-2 region.</textarea>
+            <button id="generateBtn" class="w-full mt-4 btn btn-primary flex items-center justify-center">
+                <span id="generateSpinner" class="hidden h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
+                Generate Terraform HCL
+            </button>
+        </div>
+
+        <!-- Step 2: Terraform HCL Output -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8" id="hclOutputSection">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">2. Generated Terraform HCL</h2>
+            <div id="hclOutput" class="min-h-24">
+                <p class="text-gray-500 text-sm">HCL code will appear here after generation.</p>
+            </div>
+            <button id="planBtn" class="w-full mt-4 btn btn-secondary" disabled>
+                <span id="planSpinner" class="hidden h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
+                Dry Run (Plan)
+            </button>
+        </div>
+
+        <!-- Step 3: Terraform Plan Output -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8" id="planOutputSection">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">3. Dry Run Output (Simulated Plan)</h2>
+            <div id="planOutput" class="min-h-24">
+                <p class="text-gray-500 text-sm">Simulated 'terraform plan' output will appear here.</p>
+            </div>
+            <button id="applyBtn" class="w-full mt-4 btn btn-primary" disabled>
+                <span id="applySpinner" class="hidden h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
+                Execute (Simulated Apply)
+            </button>
+        </div>
+
+        <!-- Step 4: Terraform Apply Output -->
+        <div class="bg-white p-6 rounded-xl shadow-lg" id="applyOutputSection">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">4. Execution Output (Simulated Apply)</h2>
+            <div id="applyOutput" class="min-h-24">
+                <p class="text-gray-500 text-sm">Simulated 'terraform apply' output will appear here.</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // --- Firebase/Auth Setup (Mandatory for Canvas Environment) ---
+        // Although not strictly needed for this app's core functionality, 
+        // this setup is required for the application to run within the Canvas environment.
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth;
+        let isAuthenticated = false;
+
+        async function initFirebase() {
+            if (Object.keys(firebaseConfig).length === 0) {
+                console.error("Firebase config is empty. Proceeding without full Firebase services.");
+                return;
+            }
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                isAuthenticated = true;
+                console.log("Firebase initialized and user authenticated.");
+            } catch (error) {
+                console.error("Error during Firebase initialization or authentication:", error);
+            }
+        }
+        initFirebase();
+        // -----------------------------------------------------------------
+
+        // --- Core Application Logic ---
+
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=";
+        const API_KEY = ""; // Canvas provides this dynamically
+        
+        let currentHCL = "";
+        const instructionInput = document.getElementById('instructionInput');
+        const generateBtn = document.getElementById('generateBtn');
+        const planBtn = document.getElementById('planBtn');
+        const applyBtn = document.getElementById('applyBtn');
+        const hclOutput = document.getElementById('hclOutput');
+        const planOutput = document.getElementById('planOutput');
+        const applyOutput = document.getElementById('applyOutput');
+
+        // Helper to manage UI state
+        function updateUI(state) {
+            generateBtn.disabled = state.generateLoading || state.planLoading || state.applyLoading;
+            planBtn.disabled = !state.hclGenerated || state.generateLoading || state.planLoading || state.applyLoading;
+            applyBtn.disabled = !state.planSuccessful || state.generateLoading || state.planLoading || state.applyLoading;
+
+            document.getElementById('generateSpinner').classList.toggle('hidden', !state.generateLoading);
+            document.getElementById('planSpinner').classList.toggle('hidden', !state.planLoading);
+            document.getElementById('applySpinner').classList.toggle('hidden', !state.applyLoading);
+        }
+
+        let appState = {
+            hclGenerated: false,
+            planSuccessful: false,
+            generateLoading: false,
+            planLoading: false,
+            applyLoading: false,
+        };
+
+        // Standard fetch with exponential backoff for API calls
+        async function fetchWithRetry(url, payload, maxRetries = 3, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url + API_KEY, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && i < maxRetries - 1) {
+                            await new Promise(resolve => setTimeout(resolve, delay * (2 ** i)));
+                            continue;
+                        }
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    return await response.json();
+                } catch (error) {
+                    console.error(`Fetch attempt ${i + 1} failed:`, error);
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay * (2 ** i)));
+                }
+            }
+        }
+
+        // --- Step 1: Generate Terraform HCL ---
+        async function generateTerraform(instruction) {
+            if (!instruction.trim()) {
+                alert("Please enter infrastructure instructions.");
+                return;
+            }
+
+            appState = { ...appState, generateLoading: true, hclGenerated: false, planSuccessful: false };
+            updateUI(appState);
+            hclOutput.innerHTML = '<p class="text-yellow-600">Generating HCL... please wait.</p>';
+            planOutput.innerHTML = '<p class="text-gray-500 text-sm">Simulated \'terraform plan\' output will appear here.</p>';
+            applyOutput.innerHTML = '<p class="text-gray-500 text-sm">Simulated \'terraform apply\' output will appear here.</p>';
+            
+            const systemPrompt = "You are a world-class infrastructure expert. Your task is to convert natural language instructions into a complete, runnable Terraform HCL script using the AWS provider. Your output MUST only be the HCL code block, nothing else (no titles, intros, or markdown outside the code block). Use the 'hashicorp/aws' provider and assume credentials are configured.";
+            
+            const userQuery = `Convert the following AWS infrastructure request into a complete, runnable Terraform HCL script. Ensure all necessary resources (like VPC, subnets, internet gateway, provider block) are included for the request to be functional. Request: "${instruction}"`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            try {
+                const result = await fetchWithRetry(API_URL, payload);
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || 'Error: Could not generate HCL.';
+                
+                // Clean up the response to only get the HCL code inside the block
+                const hclMatch = text.match(/```hcl\n([\s\S]*?)\n```/);
+                currentHCL = hclMatch ? hclMatch[1].trim() : text.trim();
+                
+                if (currentHCL.startsWith('Error') || currentHCL.length < 50) {
+                     hclOutput.innerHTML = `<p class="text-red-500">Generation failed: ${currentHCL}</p>`;
+                     appState.hclGenerated = false;
+                } else {
+                    hclOutput.innerHTML = `<pre>${currentHCL}</pre>`;
+                    appState.hclGenerated = true;
+                }
+            } catch (error) {
+                console.error("Error during HCL generation:", error);
+                hclOutput.innerHTML = '<p class="text-red-500">An API error occurred during HCL generation. Check console for details.</p>';
+                appState.hclGenerated = false;
+            } finally {
+                appState = { ...appState, generateLoading: false };
+                updateUI(appState);
+            }
+        }
+
+
+        // --- Step 2: Simulate Dry Run (Plan) ---
+        async function dryRunTerraform(hclCode) {
+            appState = { ...appState, planLoading: true, planSuccessful: false };
+            updateUI(appState);
+            planOutput.innerHTML = '<p class="text-yellow-600">Simulating \'terraform plan\'... analyzing HCL.</p>';
+            applyOutput.innerHTML = '<p class="text-gray-500 text-sm">Simulated \'terraform apply\' output will appear here.</p>';
+
+            const systemPrompt = "You are a specialized component of a 'Terraform MCP server' that simulates the 'terraform plan' command. Analyze the provided HCL code and output a realistic, structured, terminal-like plan. Detail the number of resources to add, change, and destroy. If the plan is valid, ensure the output concludes with the line 'Plan: X to add, Y to change, Z to destroy.' If it is invalid, state the error clearly.";
+
+            const userQuery = `Simulate the 'terraform plan' output for the following Terraform HCL: \n\n${hclCode}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            try {
+                const result = await fetchWithRetry(API_URL, payload);
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || 'Error: Could not simulate plan.';
+                
+                planOutput.innerHTML = `<pre>${text}</pre>`;
+                
+                // Check if the plan looks successful (simplistic check for simulation)
+                if (text.toLowerCase().includes("plan: ") && !text.toLowerCase().includes("error")) {
+                    appState.planSuccessful = true;
+                } else {
+                    appState.planSuccessful = false;
+                }
+            } catch (error) {
+                console.error("Error during plan simulation:", error);
+                planOutput.innerHTML = '<p class="text-red-500">An API error occurred during plan simulation. Check console for details.</p>';
+                appState.planSuccessful = false;
+            } finally {
+                appState = { ...appState, planLoading: false };
+                updateUI(appState);
+            }
+        }
+
+
+        // --- Step 3: Simulate Execution (Apply) ---
+        async function executeTerraform(hclCode) {
+            appState = { ...appState, applyLoading: true };
+            updateUI(appState);
+            applyOutput.innerHTML = '<p class="text-yellow-600">Executing (Simulating \'terraform apply\')...</p>';
+
+            const systemPrompt = "You are a specialized component of a 'Terraform MCP server' that simulates the successful execution of the 'terraform apply' command. Based on the HCL provided, simulate the output of a successful apply operation. State clearly which resources were created, modified, or destroyed. Ensure the output concludes with the line 'Apply complete! Resources: X added, Y changed, Z destroyed.'";
+
+            const userQuery = `The 'terraform plan' was successful. Simulate the 'terraform apply' output for the following Terraform HCL: \n\n${hclCode}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            try {
+                const result = await fetchWithRetry(API_URL, payload);
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || 'Error: Could not simulate apply.';
+                applyOutput.innerHTML = `<pre>${text}</pre>`;
+                
+            } catch (error) {
+                console.error("Error during apply simulation:", error);
+                applyOutput.innerHTML = '<p class="text-red-500">An API error occurred during apply simulation. Check console for details.</p>';
+            } finally {
+                appState = { ...appState, applyLoading: false };
+                updateUI(appState);
+            }
+        }
+
+        // --- Event Listeners ---
+
+        generateBtn.addEventListener('click', () => {
+            generateTerraform(instructionInput.value);
+        });
+
+        planBtn.addEventListener('click', () => {
+            if (currentHCL) {
+                dryRunTerraform(currentHCL);
+            }
+        });
+
+        applyBtn.addEventListener('click', () => {
+            if (currentHCL && appState.planSuccessful) {
+                executeTerraform(currentHCL);
+            }
+        });
+
+        // Initial UI update
+        updateUI(appState);
+
+    </script>
+</body>
+</html>

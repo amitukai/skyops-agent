@@ -1,0 +1,24 @@
+# Local Setup Instructions
+Strands Agent Doc: https://strandsagents.com/latest/documentation/docs/user-guide/quickstart/
+Streamlit Doc: https://streamlit.io/
+
+Env Setup:
+Creating Virtual Env: python -m venv .venv
+Activating Virtual Env: .venv\Scripts\Activate.ps1
+Installing Strands-Agents: pip install strands-agents
+Installing Strands-Tools:  pip install strands-agents-tools strands-agents-builder
+To run an agent: python -u my_agent/aws-agent.py
+Starting Streamlit UI: streamlit run my_agent\skyops_ui.py
+
+# build
+docker build -t skyops-app .
+
+# create ECR repo (one-time)
+aws ecr create-repository --repository-name skyops-app --region us-east-1
+
+# login & push
+$acct = "<aws-account>"
+$region = "us-east-1"
+aws ecr get-login-password --region $region | docker login --username AWS --password-stdin $acct.dkr.ecr.$region.amazonaws.com
+docker tag skyops-app:latest $acct.dkr.ecr.$region.amazonaws.com/skyops-app:latest
+docker push $acct.dkr.ecr.$region.amazonaws.com/skyops-app:latest
